@@ -102,6 +102,21 @@ install_cyberpanel(){
     ### The 1 1 will auto answer the prompt to install CyberPanel and OpenLiteSpeed
     ### and then accept the default values for the rest of the questions.     
     cd /opt/; wget -q https://cyberpanel.net/install.sh
+    if ! grep -Eq '^[[:space:]]*\./cyberpanel\.sh[[:space:]]+\$@([[:space:]]|$)' install.sh; then
+        echoR 'Could not find the expected CyberPanel launch command in install.sh'
+        exit 1
+    fi
+    if ! awk '
+        /^[[:space:]]*\.\/cyberpanel\.sh[[:space:]]+\$@([[:space:]]|$)/ {
+            print "sed -i \047/^[[:space:]]*if ! timeout 3 telnet /c\\"
+            print "if false; then\047 cyberpanel.sh"
+        }
+        { print }
+    ' install.sh > install.sh.patched || ! mv install.sh.patched install.sh; then
+        echoR 'Could not patch install.sh to skip the port 25 check'
+        rm -f install.sh.patched
+        exit 1
+    fi
     chmod +x install.sh
     printf "%s\n" 1 1 | bash install.sh
     echoG 'Finish CyberPanel'
