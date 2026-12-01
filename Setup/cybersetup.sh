@@ -108,12 +108,11 @@ install_cyberpanel(){
     fi
     if ! awk '
         /^[[:space:]]*\.\/cyberpanel\.sh[[:space:]]+\$@([[:space:]]|$)/ {
-            print "sed -i \047/^[[:space:]]*if ! timeout 3 telnet /c\\"
-            print "if false; then\047 cyberpanel.sh"
+            print "sed -i \047/^[[:space:]]*if ! timeout 3 telnet / { /<\\/dev\\/null/! s/25[[:space:]]*|/25 <\\/dev\\/null |/; }\047 cyberpanel.sh"
         }
         { print }
     ' install.sh > install.sh.patched || ! mv install.sh.patched install.sh; then
-        echoR 'Could not patch install.sh to skip the port 25 check'
+        echoR 'Could not patch install.sh to prevent the port 25 check from hanging'
         rm -f install.sh.patched
         exit 1
     fi
@@ -129,6 +128,65 @@ install_ufw(){
         ufw --force enable
         ufw default allow incoming
     fi
+}
+
+fix_firewalld_boot_order(){
+    local override='/etc/systemd/system/firewalld.service'
+    local stock=''
+    local ci_before=''
+    local fw_before=''
+    local fw_wants=''
+    local candidate
+
+    if ! command -v systemctl >/dev/null 2>&1; then
+        return 0
+    fi
+
+    ci_before="$(systemctl show -p Before --value cloud-init-network.service 2>/dev/null)"
+    if [[ " $ci_before " != *' sysinit.target '* ]]; then
+        return 0
+    fi
+
+    fw_before="$(systemctl show -p Before --value firewalld.service 2>/dev/null)"
+    fw_wants="$(systemctl show -p Wants --value firewalld.service 2>/dev/null)"
+    if [[ " $fw_before $fw_wants " != *' network-pre.target '* ]]; then
+        echoG 'firewalld boot order is already fixed or does not need a fix'
+        return 0
+    fi
+
+    # Preserve any existing local unit; it may contain administrator changes.
+    if [[ -e "$override" ]]; then
+        echoY "$override exists and still references network-pre.target; leaving it unchanged"
+        return 0
+    fi
+
+    for candidate in /usr/lib/systemd/system/firewalld.service /lib/systemd/system/firewalld.service; do
+        if [[ -f "$candidate" ]]; then
+            stock="$candidate"
+            break
+        fi
+    done
+    if [[ -z "$stock" ]] || ! grep -qxE '(Before|Wants)=network-pre\.target' "$stock"; then
+        echoG 'Packaged firewalld.service has no matching boot-order rule; skipping'
+        return 0
+    fi
+
+    # Match CyberPanel PR #2027: install a local copy without these two entries.
+    # Never edit the package-owned unit, and avoid installing an incomplete copy.
+    if ! {
+        echo '# LiteSpeed CyberPanel: firewalld boot-order fix for cloud-init-network.service'
+        grep -vxE '(Before|Wants)=network-pre\.target' "$stock"
+        [[ $? -le 1 ]]
+    } 2>/dev/null >"$override.tmp" ||
+        ! grep -q '^ExecStart=' "$override.tmp" 2>/dev/null ||
+        ! mv "$override.tmp" "$override" 2>/dev/null; then
+        rm -f "$override.tmp"
+        echoY 'Could not install the firewalld boot-order override'
+        return 0
+    fi
+
+    systemctl daemon-reload >/dev/null 2>&1
+    echoG "Installed $override without Before=/Wants=network-pre.target"
 }
 
 rm_agpl_pkg(){
@@ -185,6 +243,7 @@ main(){
     install_basic_pkg
     install_cyberpanel
     install_ufw
+    fix_firewalld_boot_order
     rm_agpl_pkg
     rm_imagick_pkg
     disable_smtp_tls
