@@ -303,6 +303,7 @@ install_phpmyadmin(){
         mv phpMyAdmin-*-all-languages ${PHPCONF}
         mv ${PHPCONF}/config.sample.inc.php ${PHPCONF}/config.inc.php
     fi
+    cd "${PHPCONF}" && composer require "twig/twig:^3.0" -W
     change_owner ${PHPCONF}
 }  
 
