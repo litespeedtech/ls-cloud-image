@@ -266,6 +266,23 @@ ubuntu_install_certbot(){
     fi    
 }
 
+install_composer(){
+    echoG 'Install composer'
+    curl -sS https://getcomposer.org/installer -o /tmp/composer-setup.php
+    HASH=`curl -sS https://composer.github.io/installer.sig`
+    php -r "if (hash_file('SHA384', '/tmp/composer-setup.php') === '$HASH'){ echo 'Installer verified'; } 
+        else { echo 'Installer corrupt'; unlink('composer-setup.php'); } echo PHP_EOL;" >/dev/null
+    php /tmp/composer-setup.php --install-dir=/usr/local/bin --filename=composer >/dev/null
+    if [ -e /usr/local/bin/composer ]; then 
+        export COMPOSER_ALLOW_SUPERUSER=1
+    else
+        echoR 'Composer install failed, exit!'; exit 1
+    fi    
+    if [ ! -e /usr/bin/composer ]; then 
+        ln -s /usr/local/bin/composer /usr/bin/composer
+    fi    
+}
+
 install_phpmyadmin(){
     if [ ! -f ${PHPCONF}/changelog.php ]; then 
         cd /tmp/ 
@@ -614,6 +631,7 @@ centos_main_install(){
     centos_install_ols
     centos_install_php
     centos_install_certbot
+    install_composer
     install_phpmyadmin
     landing_pg
 }
@@ -629,6 +647,7 @@ ubuntu_main_install(){
     ubuntu_install_ols
     ubuntu_install_php
     ubuntu_install_certbot
+    install_composer
     ubuntu_install_postfix
     install_phpmyadmin
     landing_pg
