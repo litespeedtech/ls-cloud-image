@@ -629,7 +629,7 @@ init_setup(){
 centos_main_install(){
     centos_install_basic
     centos_install_ols
-    centos_install_php
+    #centos_install_php
     centos_install_certbot
     install_composer
     install_phpmyadmin
@@ -645,7 +645,7 @@ centos_main_config(){
 ubuntu_main_install(){
     ubuntu_install_basic
     ubuntu_install_ols
-    ubuntu_install_php
+    #ubuntu_install_php
     ubuntu_install_certbot
     install_composer
     ubuntu_install_postfix
