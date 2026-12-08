@@ -96,6 +96,18 @@ uninstall_aegis(){
     fi
 }
 
+rm_imagick_pkg(){
+    if [ "${OSNAME}" = 'ubuntu' ] && [ "${PROVIDER}" = 'azure' ]; then
+        apt-get purge -y 'lsphp*-imagick' || true
+        pkgs=$(dpkg-query -W -f='${binary:Package}\n' 2>/dev/null \
+            | grep -E '^(imagemagick|imagick|libmagick)' || true)
+        if [ -n "$pkgs" ]; then
+            apt-get purge -y $pkgs
+        fi
+        apt-get autoremove --purge -y
+    fi    
+}
+
 install_cloudinit(){
     if [ ! -d ${CLDINITPATH} ]; then
         mkdir -p ${CLDINITPATH}
@@ -256,6 +268,7 @@ main_claunch(){
     check_root
     remove_user
     set_ssh_alive
+    rm_imagick_pkg
     install_cloudinit
     setup_cloud
     cleanup
