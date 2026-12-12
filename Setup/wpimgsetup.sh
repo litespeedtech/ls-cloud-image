@@ -320,7 +320,7 @@ install_phpmyadmin(){
         mv phpMyAdmin-*-all-languages ${PHPCONF}
         mv ${PHPCONF}/config.sample.inc.php ${PHPCONF}/config.inc.php
     fi
-    cd "${PHPCONF}" && composer require "twig/twig:^3.0" -W
+    cd "${PHPCONF}" && composer require "twig/twig:^3.0" -W >/dev/null 2>&1
     change_owner ${PHPCONF}
 }  
 
@@ -604,7 +604,7 @@ EOM
 
 get_theme_name(){
     THEME_NAME=$(grep WP_DEFAULT_THEME ${DOCHM}/wp-includes/default-constants.php | grep -v '!' | awk -F "'" '{print $4}')
-    echo "${THEME_NAME}" | grep 'twenty' >/dev/null 2>&1
+    #echo "${THEME_NAME}" | grep 'twenty' >/dev/null 2>&1
     if [ ${?} = 0 ]; then
         THEME="${THEME_NAME}"
     fi
