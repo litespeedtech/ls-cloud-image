@@ -197,6 +197,7 @@ cleanup (){
     rm -f /var/tuned/tuned.log
     rm -f /var/log/fontconfig.log*
     rm -rf /var/log/*.[0-9]
+    rm -rf /var/log/*.log
     rm -f /var/lib/systemd/random-seed
     #aws
     rm -rf /var/log/amazon/ssm/*
