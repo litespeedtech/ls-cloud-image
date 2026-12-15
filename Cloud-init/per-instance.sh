@@ -291,7 +291,15 @@ gen_sql_pwd(){
     debian_sys_maint_mysql_pass=$(openssl rand -hex 24)
 }
 gen_salt_pwd(){
-    GEN_SALT=$(</dev/urandom tr -dc 'a-zA-Z0-9!@#%^&*()-_[]{}<>~+=' | head -c 64 | sed -e 's/[\/&]/\&/g')
+    AUTH_KEY=$(openssl rand -hex 32)
+    SECURE_AUTH_KEY=$(openssl rand -hex 32)
+    LOGGED_IN_KEY=$(openssl rand -hex 32)
+    NONCE_KEY=$(openssl rand -hex 32)
+    AUTH_SALT=$(openssl rand -hex 32)
+    SECURE_AUTH_SALT=$(openssl rand -hex 32)
+    LOGGED_IN_SALT=$(openssl rand -hex 32)
+    NONCE_SALT=$(openssl rand -hex 32)
+    PHPMA_BLOWFISH_SECRET=$(openssl rand -hex 32)
 }
 gen_secretkey(){
     GEN_SECRET=$(</dev/urandom tr -dc 'a-zA-Z0-9!@#%^&*()-_[]{}<>~+=' | head -c 50 | sed -e 's/[\/&]/\&/g')
@@ -509,19 +517,19 @@ EOM
 }
 
 renew_wpsalt(){
-    for KEY in "'AUTH_KEY'" "'SECURE_AUTH_KEY'" "'LOGGED_IN_KEY'" "'NONCE_KEY'" "'AUTH_SALT'" "'SECURE_AUTH_SALT'" "'LOGGED_IN_SALT'" "'NONCE_SALT'"
+    for KEY in AUTH_KEY SECURE_AUTH_KEY LOGGED_IN_KEY NONCE_KEY AUTH_SALT SECURE_AUTH_SALT LOGGED_IN_SALT NONCE_SALT
     do
-        LINENUM=$(grep -n "${KEY}" ${WPCFPATH} | cut -d: -f 1)
+        LINENUM=$(grep -n "'${KEY}'" "${WPCFPATH}" | cut -d: -f 1)
         sed -i "${LINENUM}d" ${WPCFPATH}
-        NEWSALT="define(${KEY}, '${GEN_SALT}');"
+        NEWSALT="define('${KEY}', '${!KEY}');"
         sed -i "${LINENUM}i${NEWSALT}" ${WPCFPATH}
     done
 }
 
 renew_blowfish(){
-    LINENUM=$(grep -n "'blowfish_secret'" ${PHPMYCFPATH} | cut -d: -f 1)
+    LINENUM=$(grep -n "'blowfish_secret'" "${PHPMYCFPATH}" | cut -d: -f 1)
     sed -i "${LINENUM}d" ${PHPMYCFPATH}
-    NEW_SALT="\$cfg['blowfish_secret'] = '${GEN_SALT}';"
+    NEW_SALT="\$cfg['blowfish_secret'] = '${PHPMA_BLOWFISH_SECRET}';"
     sed -i "${LINENUM}i${NEW_SALT}" ${PHPMYCFPATH}
 }
 
