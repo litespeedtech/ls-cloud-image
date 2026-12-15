@@ -31,6 +31,7 @@ BOTCRON='/etc/cron.d/certbot'
 WWW='FALSE'
 UPDATE='TRUE'
 OSNAME=''
+DOMAIN_SETUP_SKIPPED='FALSE'
 
 echoY() {
     echo -e "\033[38;5;148m${1}\033[39m"
@@ -145,6 +146,19 @@ duplicateck(){
     grep "${1}" ${2} >/dev/null 2>&1
 }
 
+listener_has_domain(){
+    [ -f "${WEBCF}" ] || return 1
+    awk -v vhost="${VHNAME}" -v domain="${1}" '
+        $1 == "map" && $2 == vhost {
+            for (i = 3; i <= NF; i++) {
+                gsub(/,/, "", $i)
+                if ($i == domain) found = 1
+            }
+        }
+        END { exit !found }
+    ' "${WEBCF}"
+}
+
 www_domain(){
     CHECK_WWW=$(echo ${1} | cut -c1-4)
     if [[ ${CHECK_WWW} == www. ]] ; then
@@ -156,8 +170,9 @@ www_domain(){
 }
 
 domainadd(){
-    duplicateck ${DOMAIN} ${WEBCF}
-    if [ ${?} = 1 ]; then 
+    if listener_has_domain "${DOMAIN}"; then
+        echoG "Domain ${DOMAIN} is already configured in the OpenLiteSpeed listener."
+    else
         if [ ${PROVIDER} = 'do' ]; then
             sed -i 's|'${VHNAME}' '${MY_IP}'|'${VHNAME}' '${MY_IP}', '${DOMAIN}', '${WWW_DOMAIN}' |g' ${WEBCF}                    
         else
@@ -224,6 +239,14 @@ domainverify(){
 }
 
 main_domain_setup(){
+    DOMAIN_SETUP_SKIPPED='FALSE'
+    printf "%s" "Would you like to set up a domain now? [Y/n] "
+    read TMP_YN
+    if [[ "${TMP_YN}" =~ ^(n|N) ]]; then
+        DOMAIN_SETUP_SKIPPED='TRUE'
+        echo "Skipping domain setup. WordPress can be installed with the server IP and the domain can be configured later."
+        return 0
+    fi
     domainhelp
     while true; do
         domaininput
@@ -563,6 +586,10 @@ main(){
         activate_wordpress_docroot || return 1
         if [ ! -d /usr/local/CyberCP ]; then
             main_domain_setup
+            if [ "${DOMAIN_SETUP_SKIPPED}" = 'TRUE' ]; then
+                echo "WordPress is already installed. Domain setup will be available again on your next login."
+                return 0
+            fi
             main_cert_setup
         fi
         main_upgrade
@@ -573,7 +600,9 @@ main(){
     fi   
     if [ ! -d /usr/local/CyberCP ]; then
         main_domain_setup
-        main_cert_setup
+        if [ "${DOMAIN_SETUP_SKIPPED}" != 'TRUE' ]; then
+            main_cert_setup
+        fi
     fi
     printf "%s" "Would you like to complete the WordPress installation now? [Y/n] "
     if ! read -r TMP_YN; then
@@ -590,6 +619,12 @@ main(){
     wp_cli_install || return 1
     activate_wordpress_docroot || return 1
     echoG "WordPress installation completed."
+    if [ "${DOMAIN_SETUP_SKIPPED}" = 'TRUE' ]; then
+        echo "Domain setup will be available on your next login."
+        main_upgrade
+        gcp_sudo
+        return 0
+    fi
     main_upgrade
     endsetup
     gcp_sudo
