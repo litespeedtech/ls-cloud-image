@@ -97,7 +97,8 @@ uninstall_aegis(){
 }
 
 rm_imagick_pkg(){
-    if [ "${OSNAME}" = 'ubuntu' ] && [ "${PROVIDER}" = 'azure' ]; then
+    #if [ "${OSNAME}" = 'ubuntu' ] && [ "${PROVIDER}" = 'azure' ]; then
+    if [ "${OSNAME}" = 'ubuntu' ]; then
         apt-get purge -y 'lsphp*-imagick' || true
         pkgs=$(dpkg-query -W -f='${binary:Package}\n' 2>/dev/null \
             | grep -E '^(imagemagick|imagick|libmagick)' || true)
