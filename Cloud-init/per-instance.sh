@@ -239,13 +239,17 @@ ct_version()
 }
 
 setup_domain(){
-    if [ ! -e /opt/domainsetup.sh ] && [ ${EDITION} != 'litespeed' ]; then
-        STATUS="$(curl -s https://raw.githubusercontent.com/litespeedtech/ls-cloud-image/master/Setup/domainsetup.sh \
-        -o /opt/domainsetup.sh -w "%{http_code}")"
+    SETUP_SCRIPT='domainsetup.sh'
+    if [ "${BANNERNAME}" = 'wordpress' ]; then
+        SETUP_SCRIPT='wpdomainsetup.sh'
+    fi
+    if [ ! -e "/opt/${SETUP_SCRIPT}" ] && [ ${EDITION} != 'litespeed' ]; then
+        STATUS="$(curl -s "https://raw.githubusercontent.com/litespeedtech/ls-cloud-image/master/Setup/${SETUP_SCRIPT}" \
+        -o "/opt/${SETUP_SCRIPT}" -w "%{http_code}")"
         if [ ${?} != 0 ] || [ "${STATUS}" != '200' ]; then
-            curl -s https://cloud.litespeed.sh/Setup/domainsetup.sh -o /opt/domainsetup.sh
+            curl -s "https://cloud.litespeed.sh/Setup/${SETUP_SCRIPT}" -o "/opt/${SETUP_SCRIPT}"
         fi
-        chmod +x /opt/domainsetup.sh
+        chmod +x "/opt/${SETUP_SCRIPT}"
     fi    
 }    
 setup_banner(){
@@ -299,6 +303,7 @@ gen_salt_pwd(){
     SECURE_AUTH_SALT=$(openssl rand -hex 32)
     LOGGED_IN_SALT=$(openssl rand -hex 32)
     NONCE_SALT=$(openssl rand -hex 32)
+    WP_CACHE_KEY_SALT=$(openssl rand -hex 32)
     PHPMA_BLOWFISH_SECRET=$(openssl rand -hex 32)
 }
 gen_secretkey(){
@@ -520,10 +525,16 @@ renew_wpsalt(){
     for KEY in AUTH_KEY SECURE_AUTH_KEY LOGGED_IN_KEY NONCE_KEY AUTH_SALT SECURE_AUTH_SALT LOGGED_IN_SALT NONCE_SALT
     do
         LINENUM=$(grep -n "'${KEY}'" "${WPCFPATH}" | cut -d: -f 1)
-        sed -i "${LINENUM}d" ${WPCFPATH}
+        sed -i "${LINENUM}d" "${WPCFPATH}"
         NEWSALT="define('${KEY}', '${!KEY}');"
-        sed -i "${LINENUM}i${NEWSALT}" ${WPCFPATH}
+        sed -i "${LINENUM}i${NEWSALT}" "${WPCFPATH}"
     done
+    if grep -q "'WP_CACHE_KEY_SALT'" "${WPCFPATH}"; then
+        LINENUM=$(grep -n "'WP_CACHE_KEY_SALT'" "${WPCFPATH}" | cut -d: -f 1)
+        sed -i "${LINENUM}d" "${WPCFPATH}"
+        NEWSALT="define('WP_CACHE_KEY_SALT', '${WP_CACHE_KEY_SALT}');"
+        sed -i "${LINENUM}i${NEWSALT}" "${WPCFPATH}"
+    fi
 }
 
 renew_blowfish(){
@@ -583,6 +594,9 @@ upgrade_cyberpanel() {
 }
 
 setup_after_ssh(){
+    if [ "${BANNERNAME}" = 'wordpress' ]; then
+        return
+    fi
     sudo cat << EOM > /etc/profile.d/afterssh.sh
 #!/bin/bash
 sudo mv /var/www/html/ /var/www/html.land/
@@ -690,7 +704,11 @@ update_conntrack_max(){
 
 add_profile(){
     if [ ${EDITION} != 'litespeed' ]; then
-        echo "sudo /opt/domainsetup.sh" >> /etc/profile
+        if [ "${BANNERNAME}" = 'wordpress' ]; then
+            echo "sudo /opt/wpdomainsetup.sh" >> /etc/profile
+        else
+            echo "sudo /opt/domainsetup.sh" >> /etc/profile
+        fi
     fi    
 }
 
