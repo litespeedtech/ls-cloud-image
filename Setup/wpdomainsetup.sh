@@ -237,8 +237,17 @@ main_domain_setup(){
 }
 emailinput(){
     CKREG="^[a-z0-9!#\$%&'*+/=?^_\`{|}~-]+(\.[a-z0-9!#$%&'*+/=?^_\`{|}~-]+)*@([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?\$"
-    printf "%s" "Please enter your E-mail: "
+    EMAIL_DEFAULT="${WP_ADMIN_EMAIL}"
+    if [ -z "${EMAIL_DEFAULT}" ] && wp_cli_installed; then
+        EMAIL_DEFAULT=$(wp --path="${WPPATH}" --allow-root --skip-plugins --skip-themes option get admin_email 2>/dev/null)
+    fi
+    if [ -n "${EMAIL_DEFAULT}" ]; then
+        printf "%s" "Certificate E-mail (press Enter to use WordPress admin email ${EMAIL_DEFAULT}): "
+    else
+        printf "%s" "Please enter your E-mail: "
+    fi
     read EMAIL
+    EMAIL="${EMAIL:-${EMAIL_DEFAULT}}"
     if [[ ${EMAIL} =~ ${CKREG} ]] ; then
       echo -e "The E-mail you entered is: \e[31m${EMAIL}\e[39m"
       printf "%s"  "Please verify it is correct: [y/N] "
@@ -297,13 +306,17 @@ lecertapply(){
         echoG "\ncertificate has been successfully installed..."
     else
         echo "Oops, something went wrong..."
-        exit 1
+        return 1
     fi
 }
 
 force_https() {
     if [ "${VHNAME}" != 'Example' ]; then 
-        duplicateck "RewriteCond %{HTTPS} on" "${DOCHM}/.htaccess"
+        HTTPS_HTACCESS="${DOCHM}/.htaccess"
+        if [ -d "${WPPATH}" ]; then
+            HTTPS_HTACCESS="${WPPATH}/.htaccess"
+        fi
+        duplicateck "RewriteCond %{HTTPS} on" "${HTTPS_HTACCESS}"
         if [ ${?} = 1 ]; then 
             echo "$(echo '
 ### Forcing HTTPS rule start       
@@ -311,7 +324,7 @@ RewriteEngine On
 RewriteCond %{HTTPS} off
 RewriteRule (.*) https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 ### Forcing HTTPS rule end
-            ' | cat - ${DOCHM}/.htaccess)" > ${DOCHM}/.htaccess
+            ' | cat - ${HTTPS_HTACCESS})" > ${HTTPS_HTACCESS}
         fi
     else 
         sed -i '/^  logLevel                0/a\ \ rules                   <<<END_rules \
@@ -364,6 +377,7 @@ yumupgrade(){
     echo -ne '#######################   (100%)\r'
 }
 main_cert_setup(){
+    CERT_ISSUED='FALSE'
     printf "%s"   "Do you wish to issue a Let's encrypt certificate for this domain? [y/N] "
     read TMP_YN
     if [[ "${TMP_YN}" =~ ^(y|Y) ]]; then
@@ -372,10 +386,18 @@ main_cert_setup(){
             emailinput
             read TMP_YN
             if [[ "${TMP_YN}" =~ ^(y|Y) ]]; then
-                lecertapply
+                if lecertapply; then
+                    CERT_ISSUED='TRUE'
+                    WP_ADMIN_EMAIL="${EMAIL}"
+                else
+                    echo "Certificate issuance failed. WordPress will use HTTP by default."
+                fi
                 break
             fi
         done   
+        if [ "${CERT_ISSUED}" != 'TRUE' ]; then
+            return 0
+        fi
         certbothook 
         printf "%s"   "Do you wish to force HTTPS rewrite rule for this domain? [y/N] "
         read TMP_YN
@@ -425,7 +447,11 @@ wp_cli_install(){
         echo
         echo "WordPress Setup"
         echo "---------------"
-        WP_URL_DEFAULT="http://${DOMAIN:-${MY_IP}}"
+        if [ "${CERT_ISSUED}" = 'TRUE' ]; then
+            WP_URL_DEFAULT="https://${DOMAIN:-${MY_IP}}"
+        else
+            WP_URL_DEFAULT="http://${DOMAIN:-${MY_IP}}"
+        fi
         printf "%s" "WordPress site URL (press Enter to use ${WP_URL_DEFAULT}): "
         if ! read -r WP_URL; then
             echo
@@ -479,8 +505,17 @@ wp_cli_install(){
                 continue
             fi
         fi
-        printf "%s" "Admin Email: "
-        if ! read -r WP_ADMIN_EMAIL || [ -z "${WP_ADMIN_EMAIL}" ]; then
+        if [ -n "${WP_ADMIN_EMAIL}" ]; then
+            printf "%s" "Admin Email (press Enter to use ${WP_ADMIN_EMAIL}): "
+        else
+            printf "%s" "Admin Email: "
+        fi
+        if ! read -r WP_ADMIN_EMAIL_INPUT; then
+            echo
+            return 1
+        fi
+        WP_ADMIN_EMAIL="${WP_ADMIN_EMAIL_INPUT:-${WP_ADMIN_EMAIL}}"
+        if [ -z "${WP_ADMIN_EMAIL}" ]; then
             echo "An admin email is required."
             return 1
         fi
@@ -538,6 +573,7 @@ main(){
     fi   
     if [ ! -d /usr/local/CyberCP ]; then
         main_domain_setup
+        main_cert_setup
     fi
     printf "%s" "Would you like to complete the WordPress installation now? [Y/n] "
     if ! read -r TMP_YN; then
@@ -545,9 +581,6 @@ main(){
         return 1
     fi
     if [[ "${TMP_YN}" =~ ^(n|N) ]]; then
-        if [ ! -d /usr/local/CyberCP ]; then
-            main_cert_setup
-        fi
         main_upgrade
         endsetup
         gcp_sudo
@@ -557,9 +590,6 @@ main(){
     wp_cli_install || return 1
     activate_wordpress_docroot || return 1
     echoG "WordPress installation completed."
-    if [ ! -d /usr/local/CyberCP ]; then
-        main_cert_setup
-    fi
     main_upgrade
     endsetup
     gcp_sudo
