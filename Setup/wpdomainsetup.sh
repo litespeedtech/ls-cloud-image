@@ -622,7 +622,7 @@ main(){
         REMOVE_SCRIPT='TRUE'
         return 0
     fi   
-    if [ "${WP_INSTALL_DEFERRED}" != 'TRUE' ] && [ ! -d /usr/local/CyberCP ]; then
+    if { [ "${WP_INSTALL_DEFERRED}" != 'TRUE' ] || [ "${DOMAIN_SETUP_SKIPPED}" = 'TRUE' ]; } && [ ! -d /usr/local/CyberCP ]; then
         main_domain_setup
         if [ "${DOMAIN_SETUP_SKIPPED}" != 'TRUE' ]; then
             main_cert_setup
