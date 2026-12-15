@@ -32,6 +32,8 @@ WWW='FALSE'
 UPDATE='TRUE'
 OSNAME=''
 DOMAIN_SETUP_SKIPPED='FALSE'
+WP_INSTALL_DEFERRED='FALSE'
+PENDING_SETUP_FILE='/var/lib/ls-cloud-image/wpdomainsetup.pending'
 
 echoY() {
     echo -e "\033[38;5;148m${1}\033[39m"
@@ -157,6 +159,24 @@ listener_has_domain(){
         }
         END { exit !found }
     ' "${WEBCF}"
+}
+
+save_pending_wp_install(){
+    install -d -m 700 "$(dirname "${PENDING_SETUP_FILE}")" || return 1
+    (
+        umask 077
+        printf '%s\n' "${DOMAIN}" "${CERT_ISSUED}" "${DOMAIN_SETUP_SKIPPED}" "${WP_ADMIN_EMAIL}" > "${PENDING_SETUP_FILE}"
+    )
+}
+
+load_pending_wp_install(){
+    local -a pending_values
+    mapfile -t pending_values < "${PENDING_SETUP_FILE}" || return 1
+    DOMAIN="${pending_values[0]:-}"
+    CERT_ISSUED="${pending_values[1]:-FALSE}"
+    DOMAIN_SETUP_SKIPPED="${pending_values[2]:-FALSE}"
+    WP_ADMIN_EMAIL="${pending_values[3]:-}"
+    WP_INSTALL_DEFERRED='TRUE'
 }
 
 www_domain(){
@@ -582,7 +602,11 @@ main(){
     check_os
     providerck
     get_ip
+    if [ -f "${PENDING_SETUP_FILE}" ]; then
+        load_pending_wp_install || return 1
+    fi
     if wp_cli_installed; then
+        rm -f "${PENDING_SETUP_FILE}"
         activate_wordpress_docroot || return 1
         if [ ! -d /usr/local/CyberCP ]; then
             main_domain_setup
@@ -598,7 +622,7 @@ main(){
         REMOVE_SCRIPT='TRUE'
         return 0
     fi   
-    if [ ! -d /usr/local/CyberCP ]; then
+    if [ "${WP_INSTALL_DEFERRED}" != 'TRUE' ] && [ ! -d /usr/local/CyberCP ]; then
         main_domain_setup
         if [ "${DOMAIN_SETUP_SKIPPED}" != 'TRUE' ]; then
             main_cert_setup
@@ -610,14 +634,17 @@ main(){
         return 1
     fi
     if [[ "${TMP_YN}" =~ ^(n|N) ]]; then
+        if ! save_pending_wp_install; then
+            echo "Could not save the pending WordPress installation. The setup prompt may not return on your next login."
+            return 1
+        fi
+        echo "WordPress installation deferred. This prompt will return on your next login."
         main_upgrade
-        endsetup
-        gcp_sudo
-        REMOVE_SCRIPT='TRUE'
         return 0
     fi
     wp_cli_install || return 1
     activate_wordpress_docroot || return 1
+    rm -f "${PENDING_SETUP_FILE}"
     echoG "WordPress installation completed."
     if [ "${DOMAIN_SETUP_SKIPPED}" = 'TRUE' ]; then
         echo "Domain setup will be available on your next login."
