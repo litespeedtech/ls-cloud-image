@@ -392,8 +392,12 @@ passftp_IP_update(){
 }
 
 filepermission_update(){
-    chmod 600 ${DBPASSPATH}
-    chmod 600 ${LSPASSPATH}
+    if [ -n "${DBPASSPATH}" ] && [ -f "${DBPASSPATH}" ]; then
+        chmod 600 "${DBPASSPATH}"
+    fi
+    if [ -n "${LSPASSPATH}" ] && [ -f "${LSPASSPATH}" ]; then
+        chmod 600 "${LSPASSPATH}"
+    fi
 }
 
 update_secretkey(){
@@ -914,7 +918,6 @@ maincloud(){
     web_admin_update
     replace_litenerip
     db_passwordfile
-    filepermission_update
     update_conntrack_max
     lsws_license
     gen_sql_pwd
@@ -929,6 +932,7 @@ maincloud(){
     elif [ "${APPLICATION}" = 'CMS' ]; then
         main_cms   
     fi
+    filepermission_update
 }
 
 maincloud
