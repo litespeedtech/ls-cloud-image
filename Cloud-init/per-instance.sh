@@ -873,7 +873,6 @@ main_cyber()
     update_secretkey
     update_CPpwdfile
     install_rainloop
-    filepermission_update
     renew_blowfish
     #rm_ufw
     install_firewalld
@@ -915,6 +914,7 @@ maincloud(){
     web_admin_update
     replace_litenerip
     db_passwordfile
+    filepermission_update
     update_conntrack_max
     lsws_license
     gen_sql_pwd
