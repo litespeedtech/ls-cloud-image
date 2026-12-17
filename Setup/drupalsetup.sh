@@ -19,6 +19,7 @@ PHPINICONF="${LSWSFD}/lsphp${PHPVER}/etc/php/${PHPVERD}/litespeed/php.ini"
 MARIADBSERVICE='/lib/systemd/system/mariadb.service'
 MARIADBCNF='/etc/mysql/mariadb.conf.d/60-server.cnf'
 DRUSHVER=13
+DRUPAL_V=11
 FIREWALLLIST="22 80 443"
 USER='www-data'
 GROUP='www-data'
@@ -491,7 +492,7 @@ EOM
 app_drupal_dl(){
     echoG 'Download Drupal CMS'
     if [ ! -d "${DOCHM}/sites" ]; then
-        composer create-project --no-interaction drupal/recommended-project ${DOCHM} >/dev/null 2>&1
+        composer create-project --no-interaction "drupal/recommended-project:^${DRUPAL_V}" ${DOCHM} >/dev/null 2>&1
         cd ${DOCHM} && composer require drush/drush -q
     else
         echo 'Drupal already exist, abort!'
