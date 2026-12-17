@@ -205,7 +205,7 @@ centos_install_ols(){
 
 centos_install_php(){
     echoG 'Install lsphp extensions'
-    yum -y install lsphp${PHPVER}-opcache lsphp${PHPVER}-imagick > /dev/null 2>&1
+    #yum -y install lsphp${PHPVER}-opcache lsphp${PHPVER}-imagick > /dev/null 2>&1
 }
 
 centos_install_certbot(){
@@ -239,7 +239,7 @@ ubuntu_install_ols(){
 
 ubuntu_install_php(){
     echoG 'Install lsphp extensions'
-    apt-get -y install lsphp${PHPVER}-opcache lsphp${PHPVER}-imagick > /dev/null 2>&1
+    #apt-get -y install lsphp${PHPVER}-opcache lsphp${PHPVER}-imagick > /dev/null 2>&1
 }
 
 ubuntu_install_postfix(){
