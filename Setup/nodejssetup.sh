@@ -268,7 +268,7 @@ acme_folder(){
 }
 
 app_setup(){
-    mkdir -p ${DEMOPROJECT}
+    mkdir -p "${DEMOPROJECT}/log"
     cat > "${DEMOPROJECT}/app.js" <<END
 const http = require('http');
 
@@ -285,6 +285,7 @@ server.listen(port, hostname, () => {
   console.log(\`Server running at http://\${hostname}:\${port}/\`);
 });
 END
+
 }
 
 centos_set_app(){
