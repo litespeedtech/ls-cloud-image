@@ -111,13 +111,14 @@ rm_imagick_pkg(){
 
 rm_redis_pkg(){
     if [ "${OSNAME}" = 'ubuntu' ] && [ "${PROVIDER}" = 'azure' ]; then
+        systemctl stop redis-server > /dev/null 2>&1 || true
+        systemctl disable redis-server > /dev/null 2>&1 || true
         pkgs=$(dpkg-query -W -f='${binary:Package}\n' 2>/dev/null \
             | grep -E '^(redis|redis-server|redis-tools|redis-sentinel)(:|$)' || true)
+
         if [ -n "$pkgs" ]; then
-            systemctl stop redis-server > /dev/null 2>&1 || true
-            apt-get purge -y $pkgs
+            apt-get remove -y $pkgs
         fi
-        apt-get autoremove --purge -y
     fi
 }
 
