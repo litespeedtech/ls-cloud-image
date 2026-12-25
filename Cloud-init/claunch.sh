@@ -109,6 +109,18 @@ rm_imagick_pkg(){
     fi    
 }
 
+rm_redis_pkg(){
+    if [ "${OSNAME}" = 'ubuntu' ] && [ "${PROVIDER}" = 'azure' ]; then
+        pkgs=$(dpkg-query -W -f='${binary:Package}\n' 2>/dev/null \
+            | grep -E '^(redis|redis-server|redis-tools|redis-sentinel)(:|$)' || true)
+        if [ -n "$pkgs" ]; then
+            systemctl stop redis-server > /dev/null 2>&1 || true
+            apt-get purge -y $pkgs
+        fi
+        apt-get autoremove --purge -y
+    fi
+}
+
 install_cloudinit(){
     if [ ! -d ${CLDINITPATH} ]; then
         mkdir -p ${CLDINITPATH}
@@ -149,7 +161,6 @@ cleanup (){
         fi    
     fi
     if [ "${OSNAME}" = 'ubuntu' ]; then
-        #sudo apt-get remove unattended-upgrades -y > /dev/null 2>&1
         if [ -e /etc/apt/apt.conf.d/10periodic ]; then 
             sed -i 's/1/0/g' /etc/apt/apt.conf.d/10periodic
         fi 
@@ -166,7 +177,6 @@ cleanup (){
     rm -rf /tmp/*
     rm -rf /var/tmp/*
     rm -rf /usr/local/lsws/extapp-sock/*
-    #chmod 1777 /tmp
     #cloud-init here
     rm -f /var/log/cloud-init.log
     rm -f /var/log/cloud-init-output.log
@@ -272,6 +282,7 @@ main_claunch(){
     remove_user
     set_ssh_alive
     rm_imagick_pkg
+    rm_redis_pkg
     install_cloudinit
     setup_cloud
     cleanup
