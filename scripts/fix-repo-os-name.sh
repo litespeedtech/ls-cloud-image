@@ -1,122 +1,119 @@
-#!/bin/bash
-OSNAMEVER=UNKNOWN
-OSNAME=
-OSVER=
+#!/usr/bin/env bash
 
-function check_os
-{
-    if [ -f /etc/redhat-release ] ; then
-        OSNAME=centos
-        USER='nobody'
-        GROUP='nobody'
-        case $(cat /etc/centos-release | tr -dc '0-9.'|cut -d \. -f1) in 
-        6)
-            OSNAMEVER=CENTOS6
-            OSVER=6
+set -euo pipefail
+
+readonly MARIADB_REPO_PATH="/etc/apt/sources.list.d/mariadb.list"
+OSNAME=""
+OSVER=""
+
+check_os() {
+    if [[ ! -r /etc/os-release ]]; then
+        echo "Cannot identify OS: /etc/os-release is missing or unreadable." >&2
+        return 1
+    fi
+
+    # /etc/os-release is shell-compatible and provided by the operating system.
+    # shellcheck disable=SC1091
+    . /etc/os-release
+
+    case "${ID:-}" in
+        centos)
+            OSNAME=centos
+            OSVER="${VERSION_ID%%.*}"
+            case "$OSVER" in
+                7|8|9|10) ;;
+                *)
+                    echo "Unsupported CentOS version: ${VERSION_ID:-unknown} (supported: 7-10)." >&2
+                    return 1
+                    ;;
+            esac
             ;;
-        7)
-            OSNAMEVER=CENTOS7
-            OSVER=7
+        ubuntu)
+            OSNAME=ubuntu
+            OSVER="${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}"
+            case "${VERSION_ID%%.*}" in
+                20|22|24|26) ;;
+                *)
+                    echo "Unsupported Ubuntu version: ${VERSION_ID:-unknown} (supported LTS releases: 20.04, 22.04, 24.04, 26.04)." >&2
+                    return 1
+                    ;;
+            esac
             ;;
-        8)
-            OSNAMEVER=CENTOS8
-            OSVER=8
+        debian)
+            OSNAME=debian
+            OSVER="${VERSION_CODENAME:-}"
+            case "${VERSION_ID%%.*}" in
+                9|10|11|12|13) ;;
+                *)
+                    echo "Unsupported Debian version: ${VERSION_ID:-unknown} (supported: 9-13)." >&2
+                    return 1
+                    ;;
+            esac
             ;;
-        9)
-            OSNAMEVER=CENTOS9
-            OSVER=9
-            ;;            
-        esac    
-    elif [ -f /etc/lsb-release ] ; then
-        OSNAME=ubuntu
-        USER='nobody'
-        GROUP='nogroup'
-        case $(cat /etc/os-release | grep UBUNTU_CODENAME | cut -d = -f 2) in
-        trusty)
-            OSNAMEVER=UBUNTU14
-            OSVER=trusty
-            MARIADBCPUARCH="arch=amd64,i386,ppc64el"
-            ;;        
-        xenial)
-            OSNAMEVER=UBUNTU16
-            OSVER=xenial
-            MARIADBCPUARCH="arch=amd64,i386,ppc64el"
+        *)
+            echo "Unsupported OS: ${PRETTY_NAME:-${ID:-unknown}}" >&2
+            return 1
             ;;
-        bionic)
-            OSNAMEVER=UBUNTU18
-            OSVER=bionic
-            MARIADBCPUARCH="arch=amd64"
-            ;;
-        focal)            
-            OSNAMEVER=UBUNTU20
-            OSVER=focal
-            MARIADBCPUARCH="arch=amd64"
-            ;;
-        jammy)            
-            OSNAMEVER=UBUNTU22
-            OSVER=jammy
-            MARIADBCPUARCH="arch=amd64"
-            ;;            
-        esac
-    elif [ -f /etc/debian_version ] ; then
-        OSNAME=debian
-        case $(cat /etc/os-release | grep VERSION_CODENAME | cut -d = -f 2) in
-        jessie)
-            OSNAMEVER=DEBIAN8
-            OSVER=jessie
-            MARIADBCPUARCH="arch=amd64,i386"
-            ;;
-        stretch) 
-            OSNAMEVER=DEBIAN9
-            OSVER=stretch
-            MARIADBCPUARCH="arch=amd64,i386"
-            ;;
-        buster)
-            OSNAMEVER=DEBIAN10
-            OSVER=buster
-            MARIADBCPUARCH="arch=amd64,i386"
-            ;;
-        bullseye)
-            OSNAMEVER=DEBIAN11
-            OSVER=bullseye
-            MARIADBCPUARCH="arch=amd64,i386"
-            ;;
-        esac    
+    esac
+
+    if [[ "$OSNAME" != centos && -z "$OSVER" ]]; then
+        echo "Cannot determine the ${OSNAME} release codename from /etc/os-release." >&2
+        return 1
     fi
 }
 
-
-function centos_update_repo_os
-{
-    echo 'No need to update for CentOS!'
+centos_update_repo_os() {
+    echo 'No need to update APT repository for CentOS.'
 }
 
-function debian_update_repo_os
-{
-    MARIADB_REPO_PATH='/etc/apt/sources.list.d/mariadb.list'
-    if [ -z ${MARIADB_REPO_PATH} ]; then 
-        echo "${MARIADB_REPO_PATH} is not found, exist!"; exit 1
-    fi    
-    REPO_OS="$(awk '{print $(NF-1)}' ${MARIADB_REPO_PATH})"
-    if [[ ${REPO_OS} = @(trusty|xenial|bionic|focal|jammy|jessie|stretch|buster|bullseye) ]]; then 
-        echo "Existing string on Repo: ${REPO_OS}"
-    else
-        echo "${REPO_OS} is not on the list, exist!"; exit 1     
+debian_update_repo_os() {
+    if [[ ! -f "$MARIADB_REPO_PATH" ]]; then
+        echo "MariaDB repository file not found: $MARIADB_REPO_PATH" >&2
+        return 1
     fi
-    echo "Replace ${REPO_OS} with ${OSVER}"
-    sed -i "s/${REPO_OS}/${OSVER}/g" ${MARIADB_REPO_PATH}
-    echo 'Finished'
+
+    # Match supported Debian and Ubuntu codenames so unrelated repository
+    # entries are left untouched. This includes the current stable releases.
+    local supported_codenames='(focal|jammy|noble|resolute|stretch|buster|bullseye|bookworm|trixie)'
+    local repo_os
+    repo_os=$(awk -v supported="$supported_codenames" '
+        /^[[:space:]]*#/ || NF < 4 { next }
+        {
+            candidate = $(NF - 1)
+            if (candidate ~ supported) {
+                print candidate
+                exit
+            }
+        }
+    ' "$MARIADB_REPO_PATH")
+
+    if [[ -z "$repo_os" ]]; then
+        echo "No supported Debian/Ubuntu codename found in $MARIADB_REPO_PATH" >&2
+        return 1
+    fi
+
+    if [[ "$repo_os" == "$OSVER" ]]; then
+        echo "MariaDB repository already uses $OSVER."
+        return 0
+    fi
+
+    echo "Updating MariaDB repository codename: $repo_os -> $OSVER"
+    awk -v old="$repo_os" -v new="$OSVER" '
+        /^[[:space:]]*#/ || NF < 4 { print; next }
+        $(NF - 1) == old { $(NF - 1) = new }
+        { print }
+    ' "$MARIADB_REPO_PATH" > "${MARIADB_REPO_PATH}.tmp"
+    cat "${MARIADB_REPO_PATH}.tmp" > "$MARIADB_REPO_PATH"
+    rm -f "${MARIADB_REPO_PATH}.tmp"
+    echo 'Finished.'
 }
 
-main(){
+main() {
     check_os
-    if [ ${OSNAME} = 'centos' ]; then
-        centos_update_repo_os
-    else
-        debian_update_repo_os
-    fi
+    case "$OSNAME" in
+        centos) centos_update_repo_os ;;
+        debian|ubuntu) debian_update_repo_os ;;
+    esac
 }
 
-main
-
-
+main "$@"
